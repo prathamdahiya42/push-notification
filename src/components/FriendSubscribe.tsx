@@ -11,7 +11,7 @@ import {
   Pencil,
   Check,
 } from "lucide-react";
-import { urlBase64ToUint8Array } from "@/lib/base64";
+import { keysEqual, urlBase64ToUint8Array } from "@/lib/base64";
 
 type ViewState =
   | "checking"
@@ -146,12 +146,17 @@ export function FriendSubscribe({ vapidPublicKey }: { vapidPublicKey: string }) 
         return;
       }
 
-      // 3. Subscribe (reuse existing if present)
+      // 3. Subscribe (reuse existing only if the VAPID key matches)
+      const appServerKey = urlBase64ToUint8Array(vapidPublicKey);
       let sub = await reg.pushManager.getSubscription();
+      if (sub && !keysEqual(sub.options.applicationServerKey, appServerKey)) {
+        await sub.unsubscribe().catch(() => {});
+        sub = null;
+      }
       if (!sub) {
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource,
+          applicationServerKey: appServerKey as BufferSource,
         });
       }
 
@@ -171,11 +176,14 @@ export function FriendSubscribe({ vapidPublicKey }: { vapidPublicKey: string }) 
       setState("subscribed");
     } catch (err) {
       console.error("Subscribe failed:", err);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong. Please try again."
-      );
+      const rawMessage = err instanceof Error ? err.message : "";
+      if (/push service error/i.test(rawMessage)) {
+        setError(
+          "Your browser's push service rejected registration. Common causes: (1) Brave: enable Settings → Privacy → 'Use Google services for push messaging', (2) Incognito/private mode blocks push, (3) VPN/firewall blocking push servers, or (4) old VAPID key cached — try clearing site data and reloading."
+        );
+      } else {
+        setError(rawMessage || "Something went wrong. Please try again.");
+      }
       setState("idle");
     }
   }

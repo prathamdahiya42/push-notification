@@ -10,9 +10,10 @@ let vapidInitialized = false;
 
 function ensureVapid() {
   if (vapidInitialized) return;
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT || "mailto:admin@pingbox.local";
+  const clean = (v?: string) => (v || "").trim().replace(/^["']|["']$/g, "");
+  const publicKey = clean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY);
+  const privateKey = clean(process.env.VAPID_PRIVATE_KEY);
+  const subject = clean(process.env.VAPID_SUBJECT) || "mailto:admin@pingbox.local";
 
   if (!publicKey || !privateKey) {
     throw new Error(
